@@ -1,0 +1,12 @@
+# Personal notes and development instructions
+/LEARNING.md
+/PROGRESS.md
+/START.md
+/AGENTS.md
+
+# Dependencies, build output and local settings
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
