@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { pool } from '../server/src/db.js'
+import { recordDemoDelivery } from '../server/src/deliveries.js'
+
+test('demo saves the active batting pair and rotates players at delivery boundaries', async () => {
+  let client
+  try {
+    client = await pool.connect()
+    await client.query('CREATE TEMP TABLE matches (LIKE public.matches INCLUDING ALL)')
+    await client.query('CREATE TEMP TABLE balls (LIKE public.balls INCLUDING ALL)')
+    await client.query('CREATE TEMP TABLE predictions (LIKE public.predictions INCLUDING ALL)')
+    const migration = await readFile(new URL('../server/db/migrations/004_add_batting_pair.sql', import.meta.url), 'utf8')
+    await client.query(migration)
+    await client.query("INSERT INTO pg_temp.matches (id, legal_balls, last_seq) VALUES ('demo', 4, 4)")
+
+    const bowl = outcome => recordDemoDelivery({
+      async connect() {
+        return { query: client.query.bind(client), release() {} }
+      }
+    }, () => (outcome + 0.5) / 14)
+
+    const single = await bowl(3)
+    assert.deepEqual([single.striker, single.bowler, single.legalBalls], ['Asha', 'Diya', 5])
+    const wide = await bowl(12)
+    assert.deepEqual([wide.striker, wide.bowler, wide.legalBalls], ['Kavya', 'Diya', 5])
+    const overEnd = await bowl(3)
+    assert.deepEqual([overEnd.striker, overEnd.bowler, overEnd.legalBalls], ['Kavya', 'Diya', 6])
+
+    const wicket = await bowl(13)
+    assert.deepEqual([wicket.striker, wicket.bowler, wicket.wickets], ['Kavya', 'Maya', 1])
+    assert.equal((await bowl(0)).striker, 'Meera')
+    await client.query("UPDATE pg_temp.matches SET wickets = 9, striker_index = 9, non_striker_index = 10 WHERE id = 'demo'")
+    assert.equal((await bowl(13)).wickets, 10)
+
+    const chase = await bowl(0)
+    assert.deepEqual([chase.seq, chase.innings, chase.striker, chase.bowler], [11, 2, 'Diya', 'Asha'])
+    const { rows } = await client.query('SELECT striker, bowler FROM pg_temp.balls WHERE seq = $1', [chase.seq])
+    assert.deepEqual(rows, [{ striker: 'Diya', bowler: 'Asha' }])
+  } finally {
+    client?.release()
+    await pool.end()
+  }
+})
