@@ -1,3 +1,4 @@
+import { startInningsSummaryWorker } from './innings-summary-worker.js'
 import { startCommentaryWorker } from './commentary-worker.js'
 import express from 'express'
 import dotenv from 'dotenv'
@@ -9,6 +10,7 @@ import { chatRouter } from './chat.js'
 import { predictionsRouter } from './predictions.js'
 import { startPrimaryDemo } from './simulator-primary.js'
 import { attachLiveFeed } from './live.js'
+import { connectRedisLive } from './redis-live.js'
 import { signupRouter } from './signup.js'
 import { requireAuth, requireAdmin } from './require-auth.js'
 
@@ -19,14 +21,23 @@ if (!/^\d+$/.test(rawPort) || Number(rawPort) > 65535) {
   throw new Error('PORT must be an integer from 0 to 65535')
 }
 const port = Number(rawPort)
+const host = process.env.HOST?.trim() || '0.0.0.0'
 
 const app = express()
 let simulator
 let liveFeed
 const { pool } = process.env.DATABASE_URL?.trim() ? await import('./db.js') : {}
 
+const redisUrl = process.env.REDIS_URL?.trim()
+const redis = pool && redisUrl ? await connectRedisLive({
+  url: redisUrl,
+  channel: process.env.REDIS_CHANNEL?.trim() || 'krikbuzz:live',
+  onFrame: frame => liveFeed?.receiveFrame(frame),
+  onDisconnect: () => liveFeed?.disconnectClients()
+}) : null
+
 if (pool) app.use('/api/matches', matchesRouter(pool), askRouter(pool), chatRouter(pool, {
-  canPost: () => simulator?.isPrimary(),
+  canPost: () => simulator?.isPrimary() && (!redis || redis.isReady()),
   onMessage: (matchId, message) => liveFeed.publishChat(matchId, message)
 }))
 else app.get('/api/matches', (req, res) => res.status(503).json({ error: 'Database is not configured' }))
@@ -66,14 +77,20 @@ app.get('/{*path}', (req, res, next) => {
   return res.sendFile('index.html', { root: clientDist, cacheControl: false, headers: { 'Cache-Control': 'no-cache' } })
 })
 
-const server = app.listen(port, '0.0.0.0', (error) => {
+const server = app.listen(port, host, (error) => {
   if (error) throw error
   if (pool) {
-    liveFeed = attachLiveFeed(server, pool, { canSubscribe: () => simulator.isPrimary() })
+    liveFeed = attachLiveFeed(server, pool, {
+      canSubscribe: redis ? redis.isReady : () => simulator.isPrimary(),
+      publishFrame: redis?.publish
+    })
     simulator = startPrimaryDemo(pool, { onBall: liveFeed.publishBall })
     const stopCommentary = startCommentaryWorker(pool, simulator.isPrimary, {
       onCommentary: liveFeed.publishCommentary
     })
+    const stopSummaries = startInningsSummaryWorker(pool, simulator.isPrimary)
+    if (redis) server.once('close', redis.close)
+    server.once('close', stopSummaries)
     server.once('close', stopCommentary)
     server.once('close', simulator.stop)
   }

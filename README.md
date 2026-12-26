@@ -38,7 +38,14 @@ UPDATE users SET role = 'admin' WHERE email = 'demo-admin@example.test' RETURNIN
 
 `POST /api/matches/demo/simulate` requires a Bearer token for the admin account. Fan accounts can predict and post moderated chat.
 
+## AI usage log
+
+- **Development** ? Codex assisted with implementation, tests, debugging and documentation. Playwright MCP verified browser behavior including mobile layouts, reconnect, chat and offline reload.
+- **Product** ? Gemini 3.1 Flash-Lite selects grounded commentary styles and innings recaps, classifies Ask intent and moderates fan chat. The backend owns match facts, scoring, validation and fallback behavior.
+
 ## Architecture and scoring
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, data model and trade-offs.
 
 - **Express and React** serve one match centre with a REST snapshot and a raw WebSocket connection. The production server serves the compiled frontend on the same port. See [server entry point](server/src/index.js) and [client entry point](client/src/main.jsx).
 - **PostgreSQL and the simulator** use a session lock to elect one writer. A transaction stores each delivery, advances the score and settles any completed over. WebSocket publication follows commit. See [simulator leadership](server/src/simulator-primary.js) and [delivery transaction](server/src/deliveries.js).
@@ -58,7 +65,7 @@ See the [organizer requirements](CONTRACT.md). Evidence below is from local chec
 | M4 Predictions | Local pass | Settlement, first-ball locking and adjacent points verified. The browser demo awarded 3 points for a 6-10 pick on a 20-run over. [Prediction target](tests/prediction-target.test.mjs) and [settlement](tests/prediction-scoring.integration.test.mjs) |
 | M5 Chat | Local pass | Real Gemini accepted a safe message and blocked an abusive one with 422. Playwright verified two-client delivery. The integration test covers ordering, moderation failure and the sixth-message 429. [Chat integration](tests/chat.integration.test.mjs) |
 | M6 AI | Partial | Real Gemini Ask and unsupported-question refusal verified. Every new delivery gets its own grounded line using cached AI selection or labeled fallback. Judge acceptance of cached AI selection is unconfirmed. [Ask integration](tests/ask.integration.test.mjs) and [commentary cache](tests/commentary.test.mjs) |
-| Engineering and M7 | Partial | 21/21 tests and a production build passed on a clean copy. Ten migrations applied and ran again on an empty test database. Playwright covered 360px, 390px and desktop, keyboard section focus and loading/error states. Public release and manual screen-reader verification are pending. |
+| Engineering and M7 | Partial | 27/27 tests and the production build passed. The 11 migrations applied to a clean demo database. Playwright covered 360px, 390px and desktop, keyboard section focus and loading/error states. Public release and manual screen-reader verification are pending. |
 
 Run the suite against a dedicated local test database after migrations.
 
@@ -69,18 +76,24 @@ node scripts/realtime.mjs http://localhost:3000
 
 ## 90-second demo
 
-- **0?20s** Open the live match as a guest. Point out the score and the newest delivery, then show the same update in a second window.
-- **20?40s** Sign in as a fan and predict the next over. Have a previously settled prediction ready to show the leaderboard points.
-- **40?60s** Send a safe message and show it in both windows. Show that an abusive message is rejected.
-- **60?75s** Ask who has the most runs and then ask who will win tomorrow. Show the stored-data answer and the refusal.
-- **75?90s** Reconnect a paused viewer and show replay followed by live play. Explain that PostgreSQL stores each delivery before broadcast.
+- **0-20s** Open the live match as a guest. Point out the score and the newest delivery, then show the same update in a second window.
+- **20-40s** Sign in as a fan and predict the next over. Have a previously settled prediction ready to show the leaderboard points.
+- **40-60s** Send a safe message and show it in both windows. Show that an abusive message is rejected.
+- **60-75s** Ask who has the most runs and then ask who will win tomorrow. Show the stored-data answer and the refusal.
+- **75-90s** Reconnect a paused viewer and show replay followed by live play. Explain that PostgreSQL stores each delivery before broadcast.
 
 ## Deployment and limits
 
-See the [deployment runbook](DEPLOYMENT.md). The public URL, uptime, redeploy takeover and public 50-client probe remain unverified. This build uses one persistent web instance. Redis fan-out and AI innings summaries are pending optional features.
+See the [deployment runbook](DEPLOYMENT.md). The public URL, uptime, redeploy takeover and public 50-client probe remain unverified. The deployment runbook uses one persistent web instance. Redis WebSocket fan-out is available as an optional mode. The innings recap shows three highlights from the latest completed innings. Gemini selects among verified summaries. A scorecard recap is available when Gemini cannot respond.
 
 ### Offline scorecard
 
 Run `npm run build` and `npm start`. Open the production build on localhost or HTTPS, wait for a score and an active service worker, then switch DevTools Network to Offline and reload normally. Check the saved score and timestamp. Restore the network and wait for Connected or select Try live score. The app retries after 10 seconds if the browser misses the online event. The first visit needs connectivity and browser storage. Only static files and a public score snapshot are saved by this feature. Public installation and offline behavior still need verification.
 
 The development Gemini Free Tier provides 15 requests per minute and 500 per day for the configured project. The app reserves 150 daily attempts for Ask, 250 for chat and 50 for commentary, leaving 50 of the observed allowance unused. Requests from other tools or instances with separate databases can also consume provider quota. Cached commentary keeps API use low, and no direct provider call is required to render an existing template.
+
+### Two WebSocket gateways with Redis
+
+Start two app processes on different ports with the same `DATABASE_URL`, `REDIS_URL` and `REDIS_CHANNEL`. Use a dedicated Redis channel per environment. Run migrations before starting the apps. In PowerShell, set `$env:PORT = '3000'` in one terminal and `$env:PORT = '3001'` in another, then run `npm start` in both. Compare the score on both ports, or run `node scripts/realtime.mjs http://localhost:3001` against the second gateway. Leave `REDIS_URL` blank for the single-instance deployment.
+
+One PostgreSQL-elected primary writes simulator deliveries and accepts chat and admin simulation POSTs. Route those POSTs to the primary if deploying behind a load balancer. Both gateways serve reads and WebSocket viewers. Redis fans out live events. Reconnecting viewers recover missed deliveries from PostgreSQL.

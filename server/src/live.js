@@ -52,7 +52,7 @@ async function replay(socket, db) {
   socket.pending = null
 }
 
-export function attachLiveFeed(server, db, { canSubscribe = () => true } = {}) {
+export function attachLiveFeed(server, db, { canSubscribe = () => true, publishFrame } = {}) {
   const sockets = new WebSocketServer({
     server, path: '/ws', maxPayload: 1024, verifyClient: validSubscription
   })
@@ -63,15 +63,15 @@ export function attachLiveFeed(server, db, { canSubscribe = () => true } = {}) {
     socket.lastSeq = Number(searchParams.get('since') ?? 0)
     socket.on('error', () => socket.terminate())
     if (!canSubscribe()) {
-      socket.close(1013, 'Simulator is starting')
+      socket.close(1013, 'Live feed is starting')
       return
     }
     socket.pending = new Map()
     replay(socket, db).catch(() => socket.close(1011, 'Replay failed'))
   })
 
-  function publishBall(ball) {
-    const message = JSON.stringify({ ...ball, emittedAtMs: Date.now() })
+  function broadcastBall(ball) {
+    const message = JSON.stringify(ball)
     for (const socket of sockets.clients) {
       if (socket.readyState !== WebSocket.OPEN || socket.matchId !== ball.matchId) continue
       if (ball.seq <= socket.lastSeq) continue
@@ -84,10 +84,10 @@ export function attachLiveFeed(server, db, { canSubscribe = () => true } = {}) {
     }
   }
 
-  function publishMatchFrame(matchId, payload) {
-    const frame = JSON.stringify({ ...payload, matchId })
+  function broadcastMatchFrame(payload) {
+    const frame = JSON.stringify(payload)
     for (const socket of sockets.clients) {
-      if (socket.readyState !== WebSocket.OPEN || socket.matchId !== matchId) continue
+      if (socket.readyState !== WebSocket.OPEN || socket.matchId !== payload.matchId) continue
       if (socket.bufferedAmount > 256 * 1024) {
         socket.terminate()
       } else {
@@ -96,13 +96,29 @@ export function attachLiveFeed(server, db, { canSubscribe = () => true } = {}) {
     }
   }
 
+  function receiveFrame(frame) {
+    if (typeof frame?.matchId !== 'string') return
+    if (frame.type === 'ball' && Number.isSafeInteger(frame.seq)) broadcastBall(frame)
+    else if (frame.type === 'chat' || frame.type === 'commentary') broadcastMatchFrame(frame)
+  }
+
+  const publish = publishFrame ?? receiveFrame
+
+  function publishBall(ball) {
+    publish({ ...ball, emittedAtMs: Date.now() })
+  }
+
   function publishChat(matchId, message) {
-    publishMatchFrame(matchId, { type: 'chat', message })
+    publish({ matchId, type: 'chat', message })
   }
 
   function publishCommentary(matchId, seq, { source, text }) {
-    publishMatchFrame(matchId, { type: 'commentary', seq, source, text })
+    publish({ matchId, type: 'commentary', seq, source, text })
   }
 
-  return { publishBall, publishChat, publishCommentary }
+  function disconnectClients() {
+    for (const socket of sockets.clients) socket.terminate()
+  }
+
+  return { publishBall, publishChat, publishCommentary, receiveFrame, disconnectClients }
 }

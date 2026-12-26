@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { subscribeToScore } from './live-score.js'
 import { mergeRecent, recentLimit, RecentDeliveries } from './recent-deliveries.jsx'
 import { Leaderboard } from './leaderboard.jsx'
+import { InningsRecap } from './innings-recap.jsx'
 import { AskMatch } from './ask-match.jsx'
 import { MatchChat, mergeChat } from './match-chat.jsx'
 import { FanAccount } from './fan-account.jsx'
 import { PredictionPanel } from './prediction-panel.jsx'
-import { overSettled } from '../../server/src/scoring.js'
+import { inningsComplete, overSettled } from '../../server/src/scoring.js'
 import { saveScore, readScore } from './offline-score.js'
 import './scoreboard.css'
 
@@ -36,6 +37,7 @@ function LiveScorecard({ snapshot, onReset, account }) {
   const [balls, setBalls] = useState([])
   const [commentaries, setCommentaries] = useState([])
   const [messages, setMessages] = useState([])
+  const [recapSeq, setRecapSeq] = useState(snapshot.lastSeq)
   const [leaderboardSeq, setLeaderboardSeq] = useState(snapshot.lastSeq)
   const [historyStatus, setHistoryStatus] = useState('loading')
   const [historyRequest, setHistoryRequest] = useState({ through: snapshot.lastSeq })
@@ -54,6 +56,7 @@ function LiveScorecard({ snapshot, onReset, account }) {
       saveScore(next)
       setMatch(next)
       setBalls(previous => mergeRecent(previous, [ball]))
+      if (inningsComplete(next)) setRecapSeq(ball.seq)
       if (overSettled(ball, next)) setLeaderboardSeq(ball.seq)
     },
     onChat(message) {
@@ -120,6 +123,7 @@ function LiveScorecard({ snapshot, onReset, account }) {
       )}
       <Leaderboard matchId={match.id} refreshSeq={leaderboardSeq} />
       <MatchChat matchId={match.id} account={account} connection={connection} messages={messages} onMessages={setMessages} />
+      <InningsRecap key={match.id} matchId={match.id} refreshSeq={recapSeq} />
       <AskMatch key={match.id} matchId={match.id} />
     </>
   )

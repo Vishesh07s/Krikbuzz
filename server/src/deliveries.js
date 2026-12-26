@@ -1,4 +1,4 @@
-import { advanceDemoInnings, overSettled, scoreDelivery } from './scoring.js'
+import { advanceDemoInnings, inningsComplete, overSettled, scoreDelivery } from './scoring.js'
 import { demoPlayers, makeDemoDelivery, nextBattingPair } from './demo-delivery.js'
 import { settleOver } from './prediction-scoring.js'
 
@@ -49,7 +49,15 @@ export async function recordDelivery(pool, matchId, delivery, { loopDemo = false
        WHERE id = $1`,
       [matchId, seq, runs, wickets, legalBalls, match.round_id, match.innings, match.target_runs ?? null, strikerIndex, nonStrikerIndex]
     )
-    if (overSettled(delivery, { innings: match.innings, runs, wickets, legalBalls, targetRuns: match.target_runs })) {
+    const score = { innings: match.innings, runs, wickets, legalBalls, targetRuns: match.target_runs }
+    if (inningsComplete(score)) {
+      await client.query(
+        `INSERT INTO innings_summaries (match_id, round_id, innings, final_seq, target_runs)
+         VALUES ($1,$2,$3,$4,$5) ON CONFLICT (match_id, round_id, innings) DO NOTHING`,
+        [matchId, match.round_id, match.innings, seq, score.targetRuns ?? null]
+      )
+    }
+    if (overSettled(delivery, score)) {
       await settleOver(client, matchId, { roundId: match.round_id, innings: match.innings, over })
     }
     await client.query('COMMIT')

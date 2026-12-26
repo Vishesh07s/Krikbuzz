@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { pool } from '../server/src/db.js'
@@ -14,6 +15,8 @@ test('delivery settles only the completed or innings-ending over', async () => {
     client = await pool.connect()
     await client.query('CREATE TEMP TABLE matches (LIKE public.matches INCLUDING ALL)')
     await client.query('CREATE TEMP TABLE balls (LIKE public.balls INCLUDING ALL)')
+    const summaries = await readFile(new URL('../server/db/migrations/011_innings_summaries.sql', import.meta.url), 'utf8')
+    await client.query(summaries.replace('CREATE TABLE', 'CREATE TEMP TABLE'))
     await client.query('CREATE TEMP TABLE predictions (LIKE public.predictions INCLUDING ALL)')
     await client.query("INSERT INTO pg_temp.matches(id) VALUES ('full'), ('partial')")
     for (const matchId of ['full', 'partial']) {

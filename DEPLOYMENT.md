@@ -1,6 +1,34 @@
 # Deploy Krikbuzz Live
 
-The app uses one always-on Node web service and PostgreSQL. Express serves the React build, REST API and WebSocket on the same public URL. Render is one documented hosting option. A public host has not been selected. The service needs an always-on Node process, persistent PostgreSQL, HTTPS and WebSocket upgrades. The Render configuration below assumes a paid instance.
+The app uses one always-on Node web service and PostgreSQL. Express serves the React build, REST API and WebSocket on the same public URL. The host needs persistent PostgreSQL, HTTPS and WebSocket upgrades.
+
+## Submission uptime
+
+Keep the same public URL available without manual startup through 31 January 2027. The portal locks submitted links. Prefer a supervised cloud VM, with persistent PostgreSQL storage and an HTTPS proxy that supports WebSocket upgrades. For eligible students, Azure for Students offers credit without a credit card. Check the actual VM, disk and network estimate before provisioning, keep the spending limit enabled and leave the subscription on its student plan.
+
+On the host, configure automatic starts for PostgreSQL, the Node process and the HTTPS proxy. Verify recovery after restarting Node, then repeat after rebooting the host. Keep the HTTPS hostname stable and verify the public link and health endpoint in a signed-out browser. At one delivery per 2.5 seconds, 35 days can add about 1.21 million ball rows. Check database growth and let normal PostgreSQL maintenance run. Avoid public database and admin ports.
+
+- [Azure for Students](https://azure.microsoft.com/en-us/free/students)
+- [Azure student credit and subscription limits](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/azurestudents-subscription-disabled)
+
+## Free Windows preview and fallback
+
+Use a dedicated PostgreSQL database and a dedicated, non-superuser owner. In an ignored `.env.demo.local` file, set `HOST=127.0.0.1`, `PORT=3100`, `DATABASE_URL`, a new `JWT_SECRET` and a fresh `GEMINI_API_KEY`. Leave `REDIS_URL` empty for one public app process. Rotate any previously shared secrets. Keep Windows awake and connected while the link needs to work.
+
+From the repository root in PowerShell, with those demo settings in the file:
+
+```powershell
+node --env-file=.env.demo.local scripts/migrate.mjs
+npm.cmd run build
+node --env-file=.env.demo.local server/src/index.js
+```
+
+For a stable URL from the same PC, sign in to Tailscale and run `tailscale funnel --bg --https=443 3100` from Administrator PowerShell. Follow the approval link if shown. Check the published address with `tailscale funnel status`. The Node process and PostgreSQL must remain running. Use this setup for submission only if the machine can stay powered and recover automatically through the full judging window. Remove the public route after judging with `tailscale funnel --bg --https=443 off`.
+
+For a short preview before submission, use `cloudflared tunnel --url http://127.0.0.1:3100`. The generated URL can change when the tunnel restarts.
+
+- [Tailscale Funnel setup and CLI](https://tailscale.com/docs/reference/tailscale-cli/funnel)
+- [Cloudflare Quick Tunnel limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 ## Render setup
 

@@ -54,6 +54,15 @@ export function matchesRouter(db) {
     res.json({ balls })
   })
 
+  router.get('/:id/innings-summary', async (req, res) => {
+    const { rows: [latest] } = await db.query(`
+      SELECT recap, round_id AS "roundId", innings, due_at IS NOT NULL AS pending
+      FROM innings_summaries WHERE match_id = $1
+      ORDER BY round_id DESC, innings DESC LIMIT 1
+    `, [req.params.id])
+    res.set('Cache-Control', 'no-store').json({ summary: latest ?? null })
+  })
+
   router.get('/:id/leaderboard', async (req, res) => {
     const { rows } = await db.query(
       `WITH totals AS (

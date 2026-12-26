@@ -10,6 +10,8 @@ test('demo saves the active batting pair and rotates players at delivery boundar
     client = await pool.connect()
     await client.query('CREATE TEMP TABLE matches (LIKE public.matches INCLUDING ALL)')
     await client.query('CREATE TEMP TABLE balls (LIKE public.balls INCLUDING ALL)')
+    const summaries = await readFile(new URL('../server/db/migrations/011_innings_summaries.sql', import.meta.url), 'utf8')
+    await client.query(summaries.replace('CREATE TABLE', 'CREATE TEMP TABLE'))
     await client.query('CREATE TEMP TABLE predictions (LIKE public.predictions INCLUDING ALL)')
     const migration = await readFile(new URL('../server/db/migrations/004_add_batting_pair.sql', import.meta.url), 'utf8')
     await client.query(migration)
