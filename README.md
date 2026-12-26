@@ -77,6 +77,10 @@ node scripts/realtime.mjs http://localhost:3000
 
 ## Deployment and limits
 
-See the [deployment runbook](DEPLOYMENT.md). The public URL, uptime, redeploy takeover and public 50-client probe remain unverified. This build uses one persistent web instance. Redis fan-out, AI innings summary and offline PWA are pending optional features.
+See the [deployment runbook](DEPLOYMENT.md). The public URL, uptime, redeploy takeover and public 50-client probe remain unverified. This build uses one persistent web instance. Redis fan-out and AI innings summaries are pending optional features.
+
+### Offline scorecard
+
+Run `npm run build` and `npm start`. Open the production build on localhost or HTTPS, wait for a score and an active service worker, then switch DevTools Network to Offline and reload normally. Check the saved score and timestamp. Restore the network and wait for Connected or select Try live score. The app retries after 10 seconds if the browser misses the online event. The first visit needs connectivity and browser storage. Only static files and a public score snapshot are saved by this feature. Public installation and offline behavior still need verification.
 
 The development Gemini Free Tier provides 15 requests per minute and 500 per day for the configured project. The app reserves 150 daily attempts for Ask, 250 for chat and 50 for commentary, leaving 50 of the observed allowance unused. Requests from other tools or instances with separate databases can also consume provider quota. Cached commentary keeps API use low, and no direct provider call is required to render an existing template.

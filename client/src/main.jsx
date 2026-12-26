@@ -8,7 +8,27 @@ import { MatchChat, mergeChat } from './match-chat.jsx'
 import { FanAccount } from './fan-account.jsx'
 import { PredictionPanel } from './prediction-panel.jsx'
 import { overSettled } from '../../server/src/scoring.js'
+import { saveScore, readScore } from './offline-score.js'
 import './scoreboard.css'
+
+function MatchScore({ match, connection }) {
+  return (
+    <section className="scorecard" aria-label="Match score">
+      <div className="scorecard-meta">
+        <p className="innings">Round {match.roundId} <span aria-hidden="true">/</span> Innings {match.innings}</p>
+        <p className="connection" role="status">{connection}</p>
+      </div>
+      <p className="score" aria-label={match.runs + ' runs, ' + match.wickets + ' wickets'}>
+        {match.runs}<span>/{match.wickets}</span>
+      </p>
+      <dl className="stats">
+        <div><dt>Overs</dt><dd>{match.overs}</dd></div>
+        <div><dt>Run rate</dt><dd>{match.runRate.toFixed(2)}</dd></div>
+        {match.targetRuns != null && <div><dt>Target</dt><dd>{match.targetRuns}</dd></div>}
+      </dl>
+    </section>
+  )
+}
 
 function LiveScorecard({ snapshot, onReset, account }) {
   const [match, setMatch] = useState(snapshot)
@@ -31,6 +51,7 @@ function LiveScorecard({ snapshot, onReset, account }) {
 
   useEffect(() => subscribeToScore(snapshot, {
     onScore(next, ball) {
+      saveScore(next)
       setMatch(next)
       setBalls(previous => mergeRecent(previous, [ball]))
       if (overSettled(ball, next)) setLeaderboardSeq(ball.seq)
@@ -84,20 +105,7 @@ function LiveScorecard({ snapshot, onReset, account }) {
 
   return (
     <>
-      <section className="scorecard" aria-label="Match score">
-        <div className="scorecard-meta">
-          <p className="innings">Round {match.roundId} <span aria-hidden="true">/</span> Innings {match.innings}</p>
-          <p className="connection" role="status">{connection}</p>
-        </div>
-        <p className="score" aria-label={match.runs + ' runs, ' + match.wickets + ' wickets'}>
-          {match.runs}<span>/{match.wickets}</span>
-        </p>
-        <dl className="stats">
-          <div><dt>Overs</dt><dd>{match.overs}</dd></div>
-          <div><dt>Run rate</dt><dd>{match.runRate.toFixed(2)}</dd></div>
-          {match.targetRuns != null && <div><dt>Target</dt><dd>{match.targetRuns}</dd></div>}
-        </dl>
-      </section>
+      <MatchScore match={match} connection={connection} />
       <nav className="match-nav" aria-label="Match sections">
         <a href="#recent-heading">Feed</a>
         {match.predictionTarget && <a href="#predict-heading">Predict</a>}
@@ -127,13 +135,20 @@ function Scoreboard() {
 
     async function loadMatch() {
       try {
-        const response = await fetch('/api/matches', { signal: controller.signal })
+        const response = await fetch('/api/matches', {
+          cache: 'no-store',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+        })
         if (!response.ok) throw new Error('Match request failed')
         const { matches } = await response.json()
         const match = matches.find(item => item.id === 'demo')
-        if (!controller.signal.aborted) setView(match ? { status: 'ready', match } : { status: 'empty' })
+        if (controller.signal.aborted) return
+        if (match) saveScore(match)
+        setView(match ? { status: 'ready', match } : { status: 'empty' })
       } catch {
-        if (!controller.signal.aborted) setView({ status: 'error' })
+        if (controller.signal.aborted) return
+        const saved = readScore()
+        setView(saved ? { status: 'offline', saved } : { status: 'error' })
       }
     }
 
@@ -146,13 +161,34 @@ function Scoreboard() {
     setAttempt(value => value + 1)
   }, [])
 
-  const { match, status } = view
+  const { match, status, saved } = view
+  useEffect(() => {
+    if (view.status !== 'offline') return
+    // Network availability can change without an online event.
+    const refresh = () => setAttempt(value => value + 1)
+    const timer = setTimeout(refresh, 10000)
+    window.addEventListener('online', refresh)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', refresh)
+    }
+  }, [view])
+
   return (
     <>
       <header className="site-header"><div className="shell">Krikbuzz <span>Live</span></div></header>
       <main className="shell">
         <h1>Demo match</h1>
-        <FanAccount account={account} onAccount={setAccount} />
+        {status === 'ready' && <FanAccount account={account} onAccount={setAccount} />}
+        {saved && (
+          <>
+            <MatchScore match={saved} connection="Offline" />
+            <p>Live score unavailable. Last saved <time dateTime={new Date(saved.savedAt).toISOString()}>
+              {new Date(saved.savedAt).toLocaleString()}
+            </time></p>
+            <button onClick={retry}>Try live score</button>
+          </>
+        )}
         {status === 'loading' && <p role="status">Loading score...</p>}
         {status === 'error' && (
           <div><p role="alert">Couldn't load the score.</p><button onClick={retry}>Try again</button></div>
@@ -167,3 +203,7 @@ function Scoreboard() {
 }
 
 createRoot(document.getElementById('root')).render(<Scoreboard />)
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Offline mode unavailable'))
+}
