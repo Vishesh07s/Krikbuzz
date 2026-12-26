@@ -13,20 +13,33 @@ export function makeDemoDelivery({ striker, bowler }, random = Math.random) {
   }
 }
 
-const teams = [
+const originalTeams = [
   ['Asha', 'Kavya', 'Meera', 'Riya', 'Tara', 'Leela', 'Naina', 'Anika', 'Isha', 'Sana', 'Zoya'],
   ['Diya', 'Maya', 'Neha', 'Sara', 'Reva', 'Simran', 'Priya', 'Jaya', 'Nisha', 'Kiran', 'Mira']
 ]
 
+// Starting XIs from the IPL finals. Vishesh replaces Devdutt Padikkal in the demo.
+const iplBattingOrders = [
+  ['Virat Kohli', 'Vishesh', 'Rajat Patidar', 'Krunal Pandya', 'Tim David', 'Jitesh Sharma',
+    'Romario Shepherd', 'Bhuvneshwar Kumar', 'Jacob Duffy', 'Josh Hazlewood', 'Rasikh Salam Dar'],
+  ['Priyansh Arya', 'Josh Inglis', 'Shreyas Iyer', 'Nehal Wadhera', 'Shashank Singh', 'Marcus Stoinis',
+    'Azmatullah Omarzai', 'Kyle Jamieson', 'Vijaykumar Vyshak', 'Arshdeep Singh', 'Yuzvendra Chahal']
+]
+const iplBowlingOrders = [
+  ['Bhuvneshwar Kumar', 'Josh Hazlewood', 'Jacob Duffy', 'Krunal Pandya', 'Rasikh Salam Dar'],
+  ['Arshdeep Singh', 'Kyle Jamieson', 'Azmatullah Omarzai', 'Vijaykumar Vyshak', 'Yuzvendra Chahal']
+]
+
 export function demoPlayers(match) {
-  const battingTeam = teams[match.innings - 1]
-  const bowlingTeam = teams[2 - match.innings]
+  const useIplRoster = match.roster_version === 2
+  const battingTeam = (useIplRoster ? iplBattingOrders : originalTeams)[match.innings - 1]
+  const bowlers = (useIplRoster ? iplBowlingOrders : originalTeams)[2 - match.innings]
   const strikerIndex = match.striker_index ?? 0
   const nonStrikerIndex = match.non_striker_index ?? match.wickets + 1
 
   return {
     striker: battingTeam[strikerIndex],
-    bowler: bowlingTeam[Math.floor(match.legal_balls / 6) % 5],
+    bowler: bowlers[Math.floor(match.legal_balls / 6) % 5],
     strikerIndex,
     nonStrikerIndex
   }

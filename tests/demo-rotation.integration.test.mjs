@@ -15,7 +15,7 @@ test('demo saves the active batting pair and rotates players at delivery boundar
     await client.query('CREATE TEMP TABLE predictions (LIKE public.predictions INCLUDING ALL)')
     const migration = await readFile(new URL('../server/db/migrations/004_add_batting_pair.sql', import.meta.url), 'utf8')
     await client.query(migration)
-    await client.query("INSERT INTO pg_temp.matches (id, legal_balls, last_seq) VALUES ('demo', 4, 4)")
+    await client.query("INSERT INTO pg_temp.matches (id, legal_balls, last_seq, roster_version) VALUES ('demo', 4, 4, 1)")
 
     const bowl = outcome => recordDemoDelivery({
       async connect() {
@@ -40,6 +40,17 @@ test('demo saves the active batting pair and rotates players at delivery boundar
     assert.deepEqual([chase.seq, chase.innings, chase.striker, chase.bowler], [11, 2, 'Diya', 'Asha'])
     const { rows } = await client.query('SELECT striker, bowler FROM pg_temp.balls WHERE seq = $1', [chase.seq])
     assert.deepEqual(rows, [{ striker: 'Diya', bowler: 'Asha' }])
+
+    await client.query("UPDATE pg_temp.matches SET runs = target_runs WHERE id = 'demo'")
+    const nextRound = await bowl(3)
+    assert.deepEqual([nextRound.seq, nextRound.roundId, nextRound.innings, nextRound.striker, nextRound.bowler],
+      [12, 2, 1, 'Virat Kohli', 'Arshdeep Singh'])
+    assert.equal((await bowl(0)).striker, 'Vishesh')
+
+    const { rows: [match] } = await client.query("SELECT roster_version FROM pg_temp.matches WHERE id = 'demo'")
+    assert.equal(match.roster_version, 2)
+    const { rows: [previous] } = await client.query('SELECT striker FROM pg_temp.balls WHERE seq = 11')
+    assert.equal(previous.striker, 'Diya')
   } finally {
     client?.release()
     await pool.end()

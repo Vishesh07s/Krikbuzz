@@ -21,6 +21,7 @@ export async function recordDelivery(pool, matchId, delivery, { loopDemo = false
       if (advanceDemoInnings(match)) {
         match.striker_index = null
         match.non_striker_index = null
+        if (match.innings === 1) match.roster_version = 2
       }
       players = demoPlayers(match)
       const { striker, bowler } = players
@@ -45,9 +46,9 @@ export async function recordDelivery(pool, matchId, delivery, { loopDemo = false
     await client.query(
       `UPDATE matches
        SET last_seq = $2, runs = $3, wickets = $4, legal_balls = $5, round_id = $6,
-           innings = $7, target_runs = $8, striker_index = $9, non_striker_index = $10
+           innings = $7, target_runs = $8, striker_index = $9, non_striker_index = $10, roster_version = $11
        WHERE id = $1`,
-      [matchId, seq, runs, wickets, legalBalls, match.round_id, match.innings, match.target_runs ?? null, strikerIndex, nonStrikerIndex]
+      [matchId, seq, runs, wickets, legalBalls, match.round_id, match.innings, match.target_runs ?? null, strikerIndex, nonStrikerIndex, match.roster_version]
     )
     const score = { innings: match.innings, runs, wickets, legalBalls, targetRuns: match.target_runs }
     if (inningsComplete(score)) {
