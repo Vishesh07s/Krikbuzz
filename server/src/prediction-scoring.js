@@ -25,3 +25,22 @@ export async function settleOver(client, matchId, { roundId, innings, over }) {
   )
   return result.rowCount
 }
+
+export async function readLatestPredictionResult(db, matchId, userId) {
+  const { rows: [row] } = await db.query(
+    `WITH latest AS (
+       SELECT match_id, round_id, innings, over, bucket, points
+       FROM predictions
+       WHERE match_id = $1 AND user_id = $2 AND points IS NOT NULL
+       ORDER BY round_id DESC, innings DESC, over DESC LIMIT 1
+     )
+     SELECT p.round_id AS "roundId", p.innings, p.over, p.bucket AS "predictedBucket", p.points,
+            (SELECT SUM(b.batter_runs + b.extras)::integer FROM balls b
+             WHERE b.match_id = p.match_id AND b.round_id = p.round_id
+               AND b.innings = p.innings AND b.over = p.over) AS "actualRuns"
+     FROM latest p`, [matchId, userId]
+  )
+  if (!row || row.actualRuns == null) return null
+  const result = { 10: 'correct', 3: 'adjacent', 0: 'incorrect' }[row.points]
+  return { ...row, actualBucket: bucketForRuns(row.actualRuns), result }
+}

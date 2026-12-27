@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { subscribeToScore } from './live-score.js'
-import { mergeRecent, recentLimit, RecentDeliveries } from './recent-deliveries.jsx'
+import { mergeRecent, recentLimit, RecentDeliveries, ThisOver } from './recent-deliveries.jsx'
 import { Leaderboard } from './leaderboard.jsx'
 import { InningsRecap } from './innings-recap.jsx'
 import { AskMatch } from './ask-match.jsx'
@@ -60,6 +60,7 @@ function MatchScore({ match, connection }) {
           <div><dt>Bowler</dt><dd>{match.nextPlayers.bowler}</dd></div>
         </dl>
       ) : connection === 'Connected' && inningsComplete(match) && <p className="innings-break">Innings complete</p>}
+      {connection !== 'Offline' && <ThisOver over={match.thisOver} />}
     </section>
   )
 }
@@ -157,7 +158,7 @@ function LiveScorecard({ snapshot, onReset, account }) {
         <div className="match-column">
           {match.predictionTarget && (
             <PredictionPanel key={account?.user.id ?? 'guest'} matchId={match.id} target={match.predictionTarget}
-              account={account} connected={connection === 'Connected'} />
+              account={account} connected={connection === 'Connected'} settledSeq={leaderboardSeq} />
           )}
           <MatchChat matchId={match.id} account={account} connection={connection} messages={messages} onMessages={setMessages} />
           <Leaderboard matchId={match.id} refreshSeq={leaderboardSeq} />

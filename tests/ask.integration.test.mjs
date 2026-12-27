@@ -70,4 +70,29 @@ test('Ask uses only stored facts and handles unsupported questions and outages',
   assert.equal((await ask('Last over?')).status, 429)
   time += 60000
   assert.equal((await ask('Last over?')).status, 200)
+
+  assert.match(await answer('Abhi score kya hai?'), /0\/0/)
+  assert.match(await answer('Current run rate?'), /unavailable/)
+  assert.match(await answer('Runs required to win?'), /during the second innings/)
+  assert.match(await answer('Who has taken the most wickets?'), /No wickets/)
+  await db.query(`
+    INSERT INTO pg_temp.balls (match_id, seq, round_id, innings, over, striker, bowler,
+      batter_runs, extras, is_legal, is_wicket, total_runs, total_wickets, total_legal_balls)
+    VALUES ('demo', 7, 1, 2, 1, 'Asha', 'Diya', 4, 0, true, false, 4, 0, 1),
+           ('demo', 8, 1, 2, 1, 'Tara', 'Diya', 0, 0, true, true, 4, 1, 2),
+           ('demo', 9, 1, 2, 1, 'Tara', 'Meera', 6, 0, true, false, 10, 1, 3),
+           ('demo', 10, 1, 2, 1, 'Tara', 'Meera', 0, 0, true, true, 10, 2, 4)
+  `)
+  await db.query("UPDATE pg_temp.matches SET innings = 2, runs = 10, wickets = 2, legal_balls = 4, target_runs = 16 WHERE id = 'demo'")
+  assert.equal(await answer('Current run rate?'), 'Current run rate: 15.00 runs per over.')
+  assert.equal(await answer('Jeetne ke liye kitne runs chahiye?'), 'The batting side needs 6 more runs to win.')
+  assert.equal(await answer('Total fours and sixes?'), 'This round has 1 four and 1 six.')
+  assert.match(await answer('Highest wicket taker?'), /Diya, Meera with 1 wicket each/)
+  assert.match(await answer('Stats for Asha?'), /Asha this round: 7 batting runs from 4 legal balls/)
+  assert.match(await answer('Stats for Unknown?'), /could not match a player/)
+  time += 60000
+  decision = { intent: 'player_stats' }
+  assert.match(await answer('Tara ke batting numbers kya hain?'), /Tara this round: 6 batting runs/)
+  decision = { intent: 'score' }
+  assert.match(await answer('Is waqt batting side ka total kya hai?'), /10\/2/)
 })

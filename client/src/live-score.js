@@ -1,6 +1,14 @@
 import { formatOvers, runRate } from '../../server/src/scoring.js'
 import { predictionTarget } from '../../server/src/prediction-target.js'
 
+export function appendToOver(current, ball) {
+  const { seq, roundId, innings, over, batterRuns, extras, isLegal, isWicket, extraType } = ball
+  const sameOver = current?.roundId === roundId && current.innings === innings && current.over === over
+  const deliveries = sameOver ? current.deliveries : []
+  if (sameOver && seq <= deliveries.at(-1)?.seq) return current
+  return { roundId, innings, over, deliveries: [...deliveries, { seq, batterRuns, extras, isLegal, isWicket, extraType }] }
+}
+
 export function subscribeToScore(snapshot, { onScore, onStatus, onReset, onChat, onCommentary }) {
   let current = snapshot
   let socket
@@ -58,6 +66,7 @@ export function subscribeToScore(snapshot, { onScore, onStatus, onReset, onChat,
         roundId: ball.roundId,
         innings: ball.innings,
         lastSeq: ball.seq,
+        thisOver: appendToOver(current.thisOver, ball),
         nextPlayers: ball.nextPlayers ?? null,
         predictionTarget: predictionTarget({
           round_id: ball.roundId,

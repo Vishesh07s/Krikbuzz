@@ -1,5 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import express from 'express'
+import jwt from 'jsonwebtoken'
+import { predictionsRouter } from '../server/src/predictions.js'
+import { matchesRouter } from '../server/src/matches.js'
 import test from 'node:test'
 import { pool } from '../server/src/db.js'
 import { recordDelivery } from '../server/src/deliveries.js'
@@ -11,6 +16,7 @@ test('prediction run buckets include both endpoints', () => {
 
 test('delivery settles only the completed or innings-ending over', async () => {
   let client
+  let http
   try {
     client = await pool.connect()
     await client.query('CREATE TEMP TABLE matches (LIKE public.matches INCLUDING ALL)')
@@ -51,7 +57,36 @@ test('delivery settles only the completed or innings-ending over', async () => {
     await recordDelivery(isolated, 'partial', { ...dot, batterRuns: 6 })
     await recordDelivery(isolated, 'partial', { ...dot, isWicket: true })
     assert.deepEqual(await points('partial'), [0, 3, 10, null])
+
+    const secret = 'prediction-test-secret-that-is-long-enough'
+    const app = express()
+    app.use('/api/matches', matchesRouter(client), predictionsRouter(client, secret))
+    http = app.listen(0, '127.0.0.1')
+    await once(http, 'listening')
+    const origin = 'http://127.0.0.1:' + http.address().port
+    const result = (match, id) => fetch(origin + '/api/matches/' + match + '/predictions/me', id == null ? {} : {
+      headers: { Authorization: 'Bearer ' + jwt.sign({ role: 'fan' }, secret, { subject: String(id), expiresIn: '1m', algorithm: 'HS256' }) }
+    })
+    assert.equal((await result('full')).status, 401)
+    assert.deepEqual(await (await result('full', 90)).json(), { latestResult: null })
+    const cases = [['full', 2, '6-10', 6, '6-10', 10, 'correct'],
+      ['full', 1, '0-5', 6, '6-10', 3, 'adjacent'],
+      ['partial', 1, '0-5', 12, '11+', 0, 'incorrect']]
+    for (const [match, userId, predictedBucket, actualRuns, actualBucket, earned, outcome] of cases) {
+      const httpResult = await result(match, userId)
+      assert.equal(httpResult.status, 200)
+      assert.deepEqual((await httpResult.json()).latestResult, {
+        roundId: 1, innings: 1, over: 1, predictedBucket, actualRuns, actualBucket, points: earned, result: outcome
+      })
+    }
+    const { matches } = await (await fetch(origin + '/api/matches')).json()
+    const over = matches.find(match => match.id === 'full').thisOver
+    assert.equal(over.over, 1)
+    assert.deepEqual(over.deliveries.map(ball => ball.seq), [1, 2, 3, 4, 5, 6, 7])
+    assert.equal(over.deliveries[0].isLegal, false)
+    assert.equal(over.deliveries[0].extras, 1)
   } finally {
+    http?.close()
     client?.release()
     await pool.end()
   }

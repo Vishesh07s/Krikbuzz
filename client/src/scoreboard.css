@@ -197,7 +197,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, h2[tabindex]:focus
 }
 .outcome.dot { background: #edf0ee; color: #45594d; }
 .outcome.wicket { background: #f8e6e2; color: #823429; }
-.outcome.four { background: #d3ecdd; color: #145231; }
+.outcome.four { background: #b9f1a9; color: #164521; }
+.this-over { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid #527061; }
+.this-over h2 { margin: 0 0 .55rem; font-size: .875rem; }
+.this-over h2 span, .this-over p { color: #d1e7d8; }
+.this-over p { margin: 0; font-size: .8rem; }
+.over-balls { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: 0; list-style: none; }
+.over-balls .outcome { width: 2rem; height: 2rem; font-size: .75rem; }
 .outcome.six { background: #dae3fa; color: #253e79; }
 .outcome.extras { background: #fff0d6; color: #6b4010; }
 
@@ -277,6 +283,21 @@ button:focus-visible, a:focus-visible, summary:focus-visible, h2[tabindex]:focus
 .pick-options label:has(input:checked) { background: #e8f3e8; border-color: #327654; }
 .pick-options label:has(input:focus-visible) { outline: 2px solid #327654; outline-offset: 2px; }
 .pick-options input { margin: 0; accent-color: #245241; }
+.prediction-result {
+  margin-top: 1rem;
+  padding: .8rem;
+  border: 1px solid currentColor;
+  border-radius: .55rem;
+}
+.prediction-result.correct { color: #145231; background: #edf8ee; }
+.prediction-result.adjacent { color: #69420d; background: #fff4da; }
+.prediction-result.incorrect { color: #823429; background: #fdf0ed; }
+.prediction-result h3 { margin: 0; font-size: .95rem; }
+.prediction-result p { margin: .35rem 0 .6rem; font-size: .8rem; }
+.prediction-result dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.prediction-result dt { font-size: .75rem; }
+.prediction-result dd { margin: .15rem 0 0; font-size: .875rem; font-weight: 700; }
+
 .predict button:disabled { opacity: .6; cursor: default; }
 .predict [role="alert"] { color: #823429; }
 

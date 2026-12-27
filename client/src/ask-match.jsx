@@ -2,7 +2,12 @@ import React, { useEffect, useRef, useState } from 'react'
 
 const shortcuts = [
   ['Top scorer', 'Who is the top scorer?'],
-  ['Last over', 'What happened in the last over?']
+  ['Last over', 'What happened in the last over?'],
+  ['Score', 'What is the current score?'],
+  ['Run rate', 'What is the current run rate?'],
+  ['Boundaries', 'How many fours and sixes?'],
+  ['Most wickets', 'Who has taken the most wickets?'],
+  ['Runs needed', 'How many runs are needed to win?']
 ]
 
 export function AskMatch({ matchId }) {

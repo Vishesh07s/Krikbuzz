@@ -3,7 +3,7 @@ import { predictionTarget } from './prediction-target.js'
 import { requireAuth } from './require-auth.js'
 import { OVERS_PER_INNINGS } from './scoring.js'
 
-import { predictionBuckets } from './prediction-scoring.js'
+import { predictionBuckets, readLatestPredictionResult } from './prediction-scoring.js'
 
 async function savePrediction(client, matchId, userId, entry) {
   const { rows: [match] } = await client.query(
@@ -33,6 +33,12 @@ async function savePrediction(client, matchId, userId, entry) {
 
 export function predictionsRouter(pool, secret) {
   const router = express.Router()
+  router.get('/:id/predictions/me', requireAuth(secret), async (req, res) => {
+    if (req.auth.role !== 'fan') return res.status(403).json({ error: 'Fan access required' })
+    const latestResult = await readLatestPredictionResult(pool, req.params.id, req.auth.userId)
+    res.set('Cache-Control', 'no-store').json({ latestResult })
+  })
+
   router.post('/:id/predictions', requireAuth(secret), express.json({ limit: '4kb' }), async (req, res) => {
     if (req.auth.role !== 'fan') return res.status(403).json({ error: 'Fan access required' })
     const { roundId, innings, over, bucket } = req.body ?? {}

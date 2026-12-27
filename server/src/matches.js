@@ -30,9 +30,18 @@ export function matchesRouter(db) {
 
   router.get('/', async (req, res) => {
     const { rows } = await db.query(
-      `SELECT matches.*, latest.over AS last_delivery_over
+      `SELECT matches.*, latest.over AS last_delivery_over, current_over.deliveries
        FROM matches
        LEFT JOIN balls AS latest ON latest.match_id = matches.id AND latest.seq = matches.last_seq
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object(
+           'seq', b.seq, 'batterRuns', b.batter_runs, 'extras', b.extras,
+           'isLegal', b.is_legal, 'isWicket', b.is_wicket
+         ) ORDER BY b.seq) AS deliveries
+         FROM balls b
+         WHERE b.match_id = matches.id AND b.round_id = matches.round_id
+           AND b.innings = matches.innings AND b.over = latest.over AND b.seq <= matches.last_seq
+       ) current_over ON true
        ORDER BY matches.id`
     )
 
@@ -41,6 +50,9 @@ export function matchesRouter(db) {
       roundId: row.round_id,
       innings: row.innings,
       lastSeq: row.last_seq,
+      thisOver: row.deliveries ? {
+        roundId: row.round_id, innings: row.innings, over: row.last_delivery_over, deliveries: row.deliveries
+      } : null,
       nextPlayers: row.id === 'demo' ? activeDemoPlayers(row) : null,
       predictionTarget: predictionTarget(row, row.last_delivery_over),
       targetRuns: row.target_runs,

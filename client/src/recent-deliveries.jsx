@@ -14,21 +14,52 @@ export function mergeRecent(current, incoming) {
   return [...bySeq.values()].sort((a, b) => b.seq - a.seq).slice(0, recentLimit)
 }
 
+function isNoBall(ball) {
+  return !ball.isLegal && (['no-ball', 'no_ball'].includes(ball.extraType) || ball.batterRuns > 0)
+}
+
 function outcome(ball) {
+  if (!ball.isLegal) {
+    const label = isNoBall(ball) ? 'No-ball' : 'Wide'
+    const total = ball.batterRuns + ball.extras
+    const runs = total === 1 ? '' : ', ' + total + ' runs'
+    return label + runs + (ball.isWicket ? ', wicket' : '')
+  }
   if (ball.isWicket) return 'Wicket'
-  if (!ball.isLegal) return ball.extras === 1 ? 'Wide' : ball.extras + ' extras'
   const runs = ball.batterRuns + ball.extras
   if (runs === 0) return 'Dot ball'
   return runs === 1 ? '1 run' : runs + ' runs'
 }
 
 function outcomeBadge(ball) {
+  if (!ball.isLegal) {
+    const label = isNoBall(ball) ? 'Nb' : 'Wd'
+    const runs = ball.batterRuns + ball.extras
+    return { text: runs > 1 ? label + runs : label, style: 'extras' }
+  }
   if (ball.isWicket) return { text: 'W', style: 'wicket' }
-  if (!ball.isLegal) return { text: ball.extras === 1 ? 'Wd' : ball.extras + 'Ex', style: 'extras' }
   if (ball.batterRuns === 6) return { text: '6', style: 'six' }
   if (ball.batterRuns === 4) return { text: '4', style: 'four' }
   const runs = ball.batterRuns + ball.extras
   return { text: runs, style: runs === 0 ? 'dot' : 'runs' }
+}
+
+function BallBadge({ ball }) {
+  const badge = outcomeBadge(ball)
+  return <span className={'outcome ' + badge.style} role="img" aria-label={outcome(ball)}>{badge.text}</span>
+}
+
+export function ThisOver({ over }) {
+  return (
+    <section className="this-over" aria-labelledby="this-over-heading">
+      <h2 id="this-over-heading">This Over{over && <span> / {over.over}</span>}</h2>
+      {over?.deliveries.length ? (
+        <ol className="over-balls" aria-label={'Deliveries in over ' + over.over} role="list">
+          {over.deliveries.map(ball => <li key={ball.seq}><BallBadge ball={ball} /></li>)}
+        </ol>
+      ) : <p>Waiting for the first delivery.</p>}
+    </section>
+  )
 }
 
 export function RecentDeliveries({ balls, commentaries, status, onRetry }) {
@@ -41,7 +72,6 @@ export function RecentDeliveries({ balls, commentaries, status, onRetry }) {
         <ol className="delivery-list" reversed>
           {balls.map(ball => {
             const line = bySeq.get(ball.seq) ?? ball
-            const badge = outcomeBadge(ball)
             return (
               <li key={ball.seq}>
                 <div>
@@ -54,9 +84,7 @@ export function RecentDeliveries({ balls, commentaries, status, onRetry }) {
                     </p>
                   )}
                 </div>
-                <span className={'outcome ' + badge.style} role="img" aria-label={outcome(ball)}>
-                  {badge.text}
-                </span>
+                <BallBadge ball={ball} />
               </li>
             )
           })}
