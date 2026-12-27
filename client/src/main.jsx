@@ -10,23 +10,56 @@ import { FanAccount } from './fan-account.jsx'
 import { PredictionPanel } from './prediction-panel.jsx'
 import { inningsComplete, overSettled } from '../../server/src/scoring.js'
 import { saveScore, readScore } from './offline-score.js'
+import rcbBadge from './team-badges/rcb.svg'
+import pbksBadge from './team-badges/pbks.svg'
 import './scoreboard.css'
+
+const teams = [
+  { name: 'Royal Challengers Bengaluru', short: 'RCB', badge: rcbBadge },
+  { name: 'Punjab Kings', short: 'PBKS', badge: pbksBadge }
+]
+
+function MatchTeam({ team, batting }) {
+  return (
+    <div className="match-team">
+      <img src={team.badge} width="54" height="54" alt="" />
+      <div>
+        <strong aria-hidden="true">{team.short}</strong>
+        <span>{team.name}</span>
+        {batting && <span className="batting-tag">Batting</span>}
+      </div>
+    </div>
+  )
+}
 
 function MatchScore({ match, connection }) {
   return (
     <section className="scorecard" aria-label="Match score">
       <div className="scorecard-meta">
         <p className="innings">Round {match.roundId} <span aria-hidden="true">/</span> Innings {match.innings}</p>
-        <p className="connection" role="status">{connection}</p>
+        <p className={connection === 'Connected' ? 'live-badge' : 'connection'} role="status">
+          {connection === 'Connected' ? 'LIVE' : connection}
+        </p>
       </div>
-      <p className="score" aria-label={match.runs + ' runs, ' + match.wickets + ' wickets'}>
-        {match.runs}<span>/{match.wickets}</span>
-      </p>
+      <div className="match-identity">
+        <MatchTeam team={teams[0]} batting={match.innings === 1} />
+        <p className="score" aria-label={match.runs + ' runs, ' + match.wickets + ' wickets'}>
+          {match.runs}<span>/{match.wickets}</span>
+        </p>
+        <MatchTeam team={teams[1]} batting={match.innings === 2} />
+      </div>
       <dl className="stats">
         <div><dt>Overs</dt><dd>{match.overs}</dd></div>
         <div><dt>Run rate</dt><dd>{match.runRate.toFixed(2)}</dd></div>
         {match.targetRuns != null && <div><dt>Target</dt><dd>{match.targetRuns}</dd></div>}
       </dl>
+      {match.nextPlayers ? (
+        <dl className="player-details" aria-label="Players for the next ball">
+          <div><dt>Striker</dt><dd>{match.nextPlayers.striker}</dd></div>
+          <div><dt>Non-striker</dt><dd>{match.nextPlayers.nonStriker}</dd></div>
+          <div><dt>Bowler</dt><dd>{match.nextPlayers.bowler}</dd></div>
+        </dl>
+      ) : connection === 'Connected' && inningsComplete(match) && <p className="innings-break">Innings complete</p>}
     </section>
   )
 }
@@ -112,19 +145,25 @@ function LiveScorecard({ snapshot, onReset, account }) {
       <nav className="match-nav" aria-label="Match sections">
         <a href="#recent-heading">Feed</a>
         {match.predictionTarget && <a href="#predict-heading">Predict</a>}
-        <a href="#leaderboard-heading">Leaders</a>
         <a href="#chat-heading">Chat</a>
+        <a href="#leaderboard-heading">Leaders</a>
         <a href="#ask-heading">Ask</a>
       </nav>
-      <RecentDeliveries balls={balls} commentaries={commentaries} status={historyStatus} onRetry={retryHistory} />
-      {match.predictionTarget && (
-        <PredictionPanel key={account?.user.id ?? 'guest'} matchId={match.id} target={match.predictionTarget}
-          account={account} connected={connection === 'Connected'} />
-      )}
-      <Leaderboard matchId={match.id} refreshSeq={leaderboardSeq} />
-      <MatchChat matchId={match.id} account={account} connection={connection} messages={messages} onMessages={setMessages} />
-      <InningsRecap key={match.id} matchId={match.id} refreshSeq={recapSeq} />
-      <AskMatch key={match.id} matchId={match.id} />
+      <div className="match-content">
+        <div className="match-column">
+          <RecentDeliveries balls={balls} commentaries={commentaries} status={historyStatus} onRetry={retryHistory} />
+          <InningsRecap key={match.id} matchId={match.id} refreshSeq={recapSeq} />
+        </div>
+        <div className="match-column">
+          {match.predictionTarget && (
+            <PredictionPanel key={account?.user.id ?? 'guest'} matchId={match.id} target={match.predictionTarget}
+              account={account} connected={connection === 'Connected'} />
+          )}
+          <MatchChat matchId={match.id} account={account} connection={connection} messages={messages} onMessages={setMessages} />
+          <Leaderboard matchId={match.id} refreshSeq={leaderboardSeq} />
+          <AskMatch key={match.id} matchId={match.id} />
+        </div>
+      </div>
     </>
   )
 }

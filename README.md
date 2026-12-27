@@ -2,6 +2,8 @@
 
 Krikbuzz Live is a simulated cricket match centre for the India AI Open Hackathon. The demo loops through matches, streams committed deliveries over WebSockets and lets fans predict overs, follow rankings, chat and ask about recorded match facts.
 
+Krikbuzz Live is a fan simulation. Team badges are sourced from the official IPL pages for [Royal Challengers Bengaluru](https://www.iplt20.com/teams/royal-challengers-bengaluru) and [Punjab Kings](https://www.iplt20.com/teams/punjab-kings).
+
 ## Run locally
 
 Use Node.js 24 LTS for the deployment target and PostgreSQL. Local release checks used Node.js 22.22.0 and PostgreSQL. Create an empty local database named `krikbuzz` and run these PowerShell commands from the repository root.

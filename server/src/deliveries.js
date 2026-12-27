@@ -1,5 +1,5 @@
 import { advanceDemoInnings, inningsComplete, overSettled, scoreDelivery } from './scoring.js'
-import { demoPlayers, makeDemoDelivery, nextBattingPair } from './demo-delivery.js'
+import { activeDemoPlayers, demoPlayers, makeDemoDelivery, nextBattingPair } from './demo-delivery.js'
 import { settleOver } from './prediction-scoring.js'
 
 export function recordDemoDelivery(pool, random = Math.random) {
@@ -35,13 +35,19 @@ export async function recordDelivery(pool, matchId, delivery, { loopDemo = false
     const [strikerIndex, nonStrikerIndex] = players
       ? nextBattingPair(players, delivery, { wickets, legalBalls })
       : [match.striker_index, match.non_striker_index]
+    const nextPlayers = loopDemo ? activeDemoPlayers({
+      ...match, runs, wickets, legal_balls: legalBalls,
+      striker_index: strikerIndex, non_striker_index: nonStrikerIndex
+    }) : null
     const seq = match.last_seq + 1
     await client.query(
       `INSERT INTO balls (match_id, seq, round_id, innings, over, striker, bowler,
-         batter_runs, extras, is_legal, is_wicket, total_runs, total_wickets, total_legal_balls)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+         batter_runs, extras, is_legal, is_wicket, total_runs, total_wickets, total_legal_balls,
+         roster_version, next_striker_index, next_non_striker_index)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [matchId, seq, match.round_id, match.innings, over, delivery.striker, delivery.bowler,
-        delivery.batterRuns, delivery.extras, delivery.isLegal, delivery.isWicket, runs, wickets, legalBalls]
+        delivery.batterRuns, delivery.extras, delivery.isLegal, delivery.isWicket, runs, wickets, legalBalls,
+        nextPlayers ? match.roster_version : null, nextPlayers ? strikerIndex : null, nextPlayers ? nonStrikerIndex : null]
     )
     await client.query(
       `UPDATE matches
@@ -64,7 +70,7 @@ export async function recordDelivery(pool, matchId, delivery, { loopDemo = false
     await client.query('COMMIT')
     return {
       ...delivery, type: 'ball', matchId, seq, roundId: match.round_id,
-      innings: match.innings, over, runs, wickets, legalBalls
+      innings: match.innings, over, runs, wickets, legalBalls, nextPlayers
     }
   } catch (error) {
     await client.query('ROLLBACK')

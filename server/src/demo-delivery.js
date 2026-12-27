@@ -1,3 +1,5 @@
+import { inningsComplete } from './scoring.js'
+
 const outcomes = [0, 0, 0, 1, 1, 1, 2, 2, 3, 4, 4, 6, 'wide', 'wicket']
 
 export function makeDemoDelivery({ striker, bowler }, random = Math.random) {
@@ -39,10 +41,21 @@ export function demoPlayers(match) {
 
   return {
     striker: battingTeam[strikerIndex],
+    nonStriker: battingTeam[nonStrikerIndex],
     bowler: bowlers[Math.floor(match.legal_balls / 6) % 5],
     strikerIndex,
     nonStrikerIndex
   }
+}
+
+export function activeDemoPlayers(match) {
+  if (inningsComplete({
+    innings: match.innings, runs: match.runs, wickets: match.wickets,
+    legalBalls: match.legal_balls, targetRuns: match.target_runs
+  })) return null
+
+  const { striker, nonStriker, bowler } = demoPlayers(match)
+  return { striker, nonStriker, bowler }
 }
 
 export function nextBattingPair(players, delivery, score) {

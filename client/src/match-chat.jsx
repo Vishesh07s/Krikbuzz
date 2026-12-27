@@ -91,7 +91,7 @@ export function MatchChat({ matchId, account, connection, messages, onMessages }
         </div>
       )}
       {messages.length ? (
-        <ul className="chat-log" role="list" aria-label="Recent messages">
+        <ul className="chat-log" role="list" aria-label="Recent messages" tabIndex={0}>
           {messages.map(message => (
             <li key={message.id}><strong>{message.name}</strong><p>{message.text}</p></li>
           ))}

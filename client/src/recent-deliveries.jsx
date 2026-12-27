@@ -22,15 +22,26 @@ function outcome(ball) {
   return runs === 1 ? '1 run' : runs + ' runs'
 }
 
+function outcomeBadge(ball) {
+  if (ball.isWicket) return { text: 'W', style: 'wicket' }
+  if (!ball.isLegal) return { text: ball.extras === 1 ? 'Wd' : ball.extras + 'Ex', style: 'extras' }
+  if (ball.batterRuns === 6) return { text: '6', style: 'six' }
+  if (ball.batterRuns === 4) return { text: '4', style: 'four' }
+  const runs = ball.batterRuns + ball.extras
+  return { text: runs, style: runs === 0 ? 'dot' : 'runs' }
+}
+
 export function RecentDeliveries({ balls, commentaries, status, onRetry }) {
   const bySeq = new Map(commentaries.map(line => [line.seq, line]))
   return (
     <section className="recent" aria-labelledby="recent-heading">
-      <h2 id="recent-heading" tabIndex={-1}>Recent deliveries</h2>
+      <h2 id="recent-heading" tabIndex={-1}>AI Commentary</h2>
+      <p className="commentary-note">Gemini selects a style for each delivery outcome. Each line uses the recorded ball data.</p>
       {balls.length > 0 ? (
         <ol className="delivery-list" reversed>
           {balls.map(ball => {
             const line = bySeq.get(ball.seq) ?? ball
+            const badge = outcomeBadge(ball)
             return (
               <li key={ball.seq}>
                 <div>
@@ -38,12 +49,14 @@ export function RecentDeliveries({ balls, commentaries, status, onRetry }) {
                   <span className="delivery-meta">Round {ball.roundId} / Innings {ball.innings} / Over {ball.over}</span>
                   {line.commentary && (
                     <p className="delivery-commentary">
-                      <strong>{line.commentarySource === 'ai' ? 'AI-selected template' : 'Fallback commentary'}</strong>
-                      {' - '}{line.commentary}
+                      {line.commentarySource !== 'ai' && <span className="commentary-fallback">Scorecard fallback</span>}
+                      {line.commentary}
                     </p>
                   )}
                 </div>
-                <span className={ball.isWicket ? 'outcome wicket' : 'outcome'}>{outcome(ball)}</span>
+                <span className={'outcome ' + badge.style} role="img" aria-label={outcome(ball)}>
+                  {badge.text}
+                </span>
               </li>
             )
           })}

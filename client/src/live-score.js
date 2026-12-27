@@ -58,6 +58,7 @@ export function subscribeToScore(snapshot, { onScore, onStatus, onReset, onChat,
         roundId: ball.roundId,
         innings: ball.innings,
         lastSeq: ball.seq,
+        nextPlayers: ball.nextPlayers ?? null,
         predictionTarget: predictionTarget({
           round_id: ball.roundId,
           innings: ball.innings,

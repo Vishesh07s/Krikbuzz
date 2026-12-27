@@ -1,4 +1,5 @@
 import express from 'express'
+import { demoPlayers, activeDemoPlayers } from './demo-delivery.js'
 import { formatOvers, runRate } from './scoring.js'
 import { predictionTarget } from './prediction-target.js'
 
@@ -7,13 +8,21 @@ export async function readBalls(db, matchId, since, through = 2147483647) {
     `SELECT seq, round_id AS "roundId", innings, over, striker, bowler,
             batter_runs AS "batterRuns", extras, is_legal AS "isLegal",
             is_wicket AS "isWicket", total_runs AS runs, total_wickets AS wickets,
-            total_legal_balls AS "legalBalls", commentary, commentary_source AS "commentarySource"
+            total_legal_balls AS "legalBalls", commentary, commentary_source AS "commentarySource",
+            roster_version, next_striker_index, next_non_striker_index
      FROM balls
      WHERE match_id = $1 AND seq > $2 AND seq <= $3
      ORDER BY seq`,
     [matchId, since, through]
   )
-  return rows
+  return rows.map(({ roster_version, next_striker_index, next_non_striker_index, ...ball }) => {
+    if (next_striker_index == null || next_non_striker_index == null) return { ...ball, nextPlayers: null }
+    const { striker, nonStriker, bowler } = demoPlayers({
+      innings: ball.innings, legal_balls: ball.legalBalls, roster_version,
+      striker_index: next_striker_index, non_striker_index: next_non_striker_index
+    })
+    return { ...ball, nextPlayers: { striker, nonStriker, bowler } }
+  })
 }
 
 export function matchesRouter(db) {
@@ -32,6 +41,7 @@ export function matchesRouter(db) {
       roundId: row.round_id,
       innings: row.innings,
       lastSeq: row.last_seq,
+      nextPlayers: row.id === 'demo' ? activeDemoPlayers(row) : null,
       predictionTarget: predictionTarget(row, row.last_delivery_over),
       targetRuns: row.target_runs,
       runs: row.runs,
